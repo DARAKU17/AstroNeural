@@ -60,8 +60,8 @@ CALIB = tuple(sorted(f.current_uA_cm2 for f in TABLE))         # 7 calibration c
 D9_HELDOUT = (25.0, 37.5)                                       # previously held-out (D9)
 
 DT = 0.01
-DUR = 200.0
-TRANSIENT = 100.0
+DUR = 300.0
+TRANSIENT = 150.0
 GRID_STEP = 2.0
 GRID = [round(15.0 + GRID_STEP * k, 2) for k in range(int(round((46.3 - 15.0) / GRID_STEP)) + 1)
         if round(15.0 + GRID_STEP * k, 2) <= 46.3]
@@ -124,6 +124,7 @@ def truncate_fit(fit: PhaseSpeedFit, order: int) -> PhaseSpeedFit:
 def make_candidate(I: float, order: int, fits=None) -> FourierPhase:
     fits = fits if fits is not None else TABLE
     f = interpolate_phase_fit(fits, I)
+    f = truncate_fit(f, order)          # restrict to the requested harmonic order
     return FourierPhase(f, order)
 
 
@@ -185,7 +186,7 @@ def _post(t):
 def empirical_rate(V, t) -> float:
     V = np.asarray(V, float); t = np.asarray(t, float); m = _post(t)
     Vp, tp = V[m], t[m]
-    if Vp.size < 3:
+    if Vp.size < 3 or np.ptp(Vp) < 1.0:   # quiescent / numerical-noise floor
         return 0.0
     pk, _ = find_peaks(Vp, prominence=0.1 * (np.ptp(Vp) + 1e-12))
     if len(pk) < 2:
@@ -198,11 +199,22 @@ def ptp(V, t) -> float:
     return float(np.ptp(np.asarray(V, float)[_post(t)]))
 
 
+def hh_fires(Vh, th) -> bool:
+    """Robust firing classification: sustained oscillation, not a noise spike."""
+    m = _post(th); Vp = np.asarray(Vh, float)[m]
+    if Vp.size < 3 or np.ptp(Vp) < 10.0:
+        return False
+    pk, _ = find_peaks(Vp, prominence=0.1 * (np.ptp(Vp) + 1e-12))
+    return len(pk) >= 2
+
+
 def waveform_nrmse(Vm, Vh, t) -> float:
     m = _post(t)
     a = np.asarray(Vm, float)[m]; b = np.asarray(Vh, float)[m]
     a = a - np.mean(a); b = b - np.mean(b)
-    scale = np.ptp(b) if np.ptp(b) > 1e-6 else 1.0
+    scale = np.ptp(b)
+    if not np.isfinite(scale) or scale < 1.0:   # quiescent HH: nRMSE undefined
+        return float("nan")
     return float(np.sqrt(np.mean((a - b) ** 2)) / scale)
 
 
@@ -268,7 +280,7 @@ def section1_expanded_h7():
             "rate_rel": (abs(empirical_rate(V, t_eval) - rate_hh) / rate_hh) if rate_hh > 0 else float("nan"),
             "min_omega": min_omega(model, I), "ptp_u1": ptp(V, t_eval),
             "ptp_hh": ptp(Vh, th), "nrmse": waveform_nrmse(V, Vh, t_eval),
-            "hh_fires": rate_hh > 0,
+            "hh_fires": hh_fires(Vh, th),
         })
     return rows
 
@@ -284,6 +296,7 @@ def section2_orders():
         for I in NEW_HELDOUT:
             hh = hh_reference(I)
             Vh = np.asarray(hh["voltage_mv"], float); th = np.asarray(hh["time_ms"], float)
+            fires = hh_fires(Vh, th)
             rate_hh = empirical_rate(Vh, th)
             r_sol, t_eval = radial_solution(I)
             model = make_candidate(I, N)
@@ -291,9 +304,11 @@ def section2_orders():
                 r, phi, V = simulate_phase(model, I, r_sol, t_eval)
             except Exception:
                 fails += 1; continue
-            if rate_hh > 0:
+            if fires and rate_hh > 0:
                 rate_errs.append(abs(empirical_rate(V, t_eval) - rate_hh) / rate_hh)
-            nrmses.append(waveform_nrmse(V, Vh, t_eval))
+            nr = waveform_nrmse(V, Vh, t_eval)
+            if np.isfinite(nr):
+                nrmses.append(nr)
             mins.append(min_omega(model, I))
         per_order[N] = {
             "k": 2 * N + 1, "rate_med": float(np.median(rate_errs)) if rate_errs else float("nan"),
@@ -333,7 +348,7 @@ def section3_density():
             hh = hh_reference(I)
             Vh = np.asarray(hh["voltage_mv"], float); th = np.asarray(hh["time_ms"], float)
             rate_hh = empirical_rate(Vh, th)
-            if rate_hh <= 0:
+            if not hh_fires(Vh, th) or rate_hh <= 0:
                 continue
             try:
                 model = make_candidate(I, 7, fits=fits)
@@ -345,7 +360,9 @@ def section3_density():
             except Exception:
                 continue
             rate_errs.append(abs(empirical_rate(V, t_eval) - rate_hh) / rate_hh)
-            nrmses.append(waveform_nrmse(V, Vh, t_eval))
+            nr = waveform_nrmse(V, Vh, t_eval)
+            if np.isfinite(nr):
+                nrmses.append(nr)
         # coefficient stability: std of each coefficient across the subset's nodes
         # (spread of the raw per-current coefficients, a proxy for interpolation input spread)
         out[name] = {
@@ -411,6 +428,7 @@ def section4_interpolation():
             hh = hh_reference(I)
             Vh = np.asarray(hh["voltage_mv"], float); th = np.asarray(hh["time_ms"], float)
             rate_hh = empirical_rate(Vh, th)
+            fires = hh_fires(Vh, th)
             fit = fn(I)
             model = FourierPhase(fit, 7)
             r_sol, t_eval = radial_solution(I)
@@ -418,9 +436,11 @@ def section4_interpolation():
                 r, phi, V = simulate_phase(model, I, r_sol, t_eval)
             except Exception:
                 continue
-            if rate_hh > 0:
+            if fires and rate_hh > 0:
                 rate_errs.append(abs(empirical_rate(V, t_eval) - rate_hh) / rate_hh)
-            nrmses.append(waveform_nrmse(V, Vh, t_eval))
+            nr = waveform_nrmse(V, Vh, t_eval)
+            if np.isfinite(nr):
+                nrmses.append(nr)
             mins.append(min_omega(model, I))
             # coefficient continuity: jump in omega across adjacent grid currents
             if prev is not None:
@@ -534,7 +554,7 @@ def section7_complexity():
             model = make_candidate(I, N, fits=fits)
             r_sol, t_eval = radial_solution(I)
             r, phi, V = simulate_phase(model, I, r_sol, t_eval)
-            if rate_hh > 0:
+            if hh_fires(Vh, th) and rate_hh > 0:
                 errs.append(abs(empirical_rate(V, t_eval) - rate_hh) / rate_hh)
         sel[N] = float(np.median(errs)) if errs else float("nan")
     best_N = min(sel, key=lambda N: (sel[N] if np.isfinite(sel[N]) else np.inf))
@@ -559,14 +579,17 @@ def section7_complexity():
             hh = hh_reference(I)
             Vh = np.asarray(hh["voltage_mv"], float); th = np.asarray(hh["time_ms"], float)
             rate_hh = empirical_rate(Vh, th)
-            if rate_hh <= 0:
+            if not hh_fires(Vh, th) or rate_hh <= 0:
                 continue
             model = make_candidate(I, N)
             r_sol, t_eval = radial_solution(I)
             r, phi, V = simulate_phase(model, I, r_sol, t_eval)
             errs.append(abs(empirical_rate(V, t_eval) - rate_hh) / rate_hh)
-            nrmses.append(waveform_nrmse(V, Vh, t_eval))
-        test[N] = {"rate_med": float(np.median(errs)), "nrmse_med": float(np.median(nrmses))}
+            nr = waveform_nrmse(V, Vh, t_eval)
+            if np.isfinite(nr):
+                nrmses.append(nr)
+        test[N] = {"rate_med": float(np.median(errs)) if errs else float("nan"),
+                   "nrmse_med": float(np.median(nrmses)) if nrmses else float("nan")}
     return {"val_by_order": sel, "best_N": best_N, "ridge_delta": ridge, "test": test}
 
 
@@ -617,8 +640,9 @@ def main():
     if fires:
         re = np.array([r["rate_rel"] for r in fires])
         print(f"  rate rel-err (HH firing): median={np.median(re):.4f} max={np.max(re):.4f} min={np.min(re):.4f}")
-        nr = np.array([r["nrmse"] for r in fires])
-        print(f"  waveform nRMSE (HH firing): median={np.median(nr):.4f} max={np.max(nr):.4f}")
+        nr = np.array([r["nrmse"] for r in fires if np.isfinite(r["nrmse"])])
+        if nr.size:
+            print(f"  waveform nRMSE (HH firing): median={np.median(nr):.4f} max={np.max(nr):.4f}")
     mo = np.array([r["min_omega"] for r in s1])
     print(f"  min Omega over grid: {mo.min():.4f} at I={s1[int(mo.argmin())]['I']:.1f} (all>0: {bool((mo>0).all())})")
     if quiet:

@@ -105,6 +105,39 @@ The calibration table can be checked for reproducibility without rewriting it:
 python build_phase_fit_table.py --check
 ```
 
+## Research stages (audit D3–D11)
+
+Read-only investigations; each has its own script, report, and tests. Frozen
+model files, the calibration table, and historical results are never modified.
+
+- `d3_radial_bifurcation_structure.py` / `D3_RADIAL_BIFURCATION_STRUCTURE.md` — radial fixed-point/bifurcation structure.
+- `d3_1_complex_bifurcation_classification.py` / `D3_1_COMPLEX_BIFURCATION_CLASSIFICATION.md` — complex (Hopf) classification.
+- `d4_regularity_normal_form.py` / `D4_REGULARITY_NORMAL_FORM.md` — regularity (C¹\C²) and normal form.
+- `d5_parameter_identifiability.py` / `D5_PARAMETER_IDENTIFIABILITY.md` — local parameter identifiability.
+- `d5_1_waveform_observability.py` / `D5_1_WAVEFORM_OBSERVABILITY.md` — waveform observability (local vs global qualification).
+- `d6_transient_dynamics.py` / `D6_TRANSIENT_DYNAMICS.md` — transient / dynamical identifiability.
+- `d7_cross_model_discrimination.py` / `D7_CROSS_MODEL_DISCRIMINATION.md` — cross-model structural discrimination.
+- `d8_matched_calibration.py` / `D8_MATCHED_CALIBRATION.md` — matched-calibration comparison.
+- `d9_phase_recalibration.py` / `D9_PHASE_RECALIBRATION.md` — phase-only recalibration (H7).
+- `d10_phase_generalisation.py` / `D10_PHASE_GENERALISATION.md` — generalisation, harmonic order, interpolation robustness.
+- `d11_low_current_boundary.py` / `D11_LOW_CURRENT_BOUNDARY.md` — low-current false-firing decomposition (radial bistability + branch selection).
+- `D11_DENDRITIC_COMPUTATION_RESEARCH_MAP.md` — research map for a future spatially distributed (dendritic) framework; no dendritic model implemented.
+- `d12_cable_foundations.py` / `D12_CABLE_FOUNDATIONS.md` — passive cable equation derivation + compartmental approximation + analytical/convergence validation.
+- `D12_DENDRITIC_COMPUTATION_FOUNDATIONS.md` — active dendritic dynamics, NMDA/Ca/Na spikes, nonlinear integration, synaptic input, synaptic vs intrinsic plasticity.
+- `D12_DENDRITIC_EQUATION_CATALOGUE.md` — structured equation identity cards (assumptions, units, limitations).
+- `D12_MATHEMATICAL_GAP_REGISTER.md` — evidence-backed open mathematical questions and the explicit relationship to U(1).
+- `d13_branch_nonlinearity.py` / `D13_BRANCH_NONLINEARITY.md` — branch-level nonlinear computation (passive+AMPA vs active NMDA; supralinear, coincidence, threshold, location).
+- `D13_BRANCH_INDEPENDENCE.md` — two-branch interaction `C_ij` vs coupling.
+- `D13_BRANCH_COMPUTATION_GAP_REGISTER.md` — D13 gaps (no active Na/K, morphology, plasticity, validation).
+- `d14_branch_coupling.py` / `D14_BRANCH_COUPLING.md` — multi-branch coupling matrix `G_eff`, local-to-global.
+- `D14_LOCAL_TO_GLOBAL_COMPUTATION.md` — additivity under weak coupling; interaction grows with coupling.
+- `D14_SPATIAL_REDUCTION_AUDIT.md` — single-compartment reduction valid only for `L≪λ`.
+- `D14_COUPLING_GAP_REGISTER.md` — D14 gaps (active soma, biochemical coupling, strong-coupling regime).
+- `d15_candidate_framework.py` / `D15_EVIDENCE_SYNTHESIS.md` — D1–D14 synthesis; provisional architecture specification (not a simulator; `is_validated()=False`).
+- `D15_FRAMEWORK_REQUIREMENTS.md` — hard constraints + structural/identifiability/validation requirements.
+- `D15_ARCHITECTURE_COMPARISON.md` — soma/phase/dendritic trade-offs (no architecture declared best).
+- `D15_PLASTICITY_AND_VALIDATION_STRATEGY.md` — plasticity requirements + V0–V5 validation tiers.
+
 ## Run
 
 Python 3.10+ is recommended.
